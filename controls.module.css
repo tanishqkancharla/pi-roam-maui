@@ -199,6 +199,12 @@
   [data-transcript-marker="compacted"] button[data-transcript-view-context]:hover { background: var(--maui-hover); }
 }
 
+/* Hold Elanor hover labels, not rich task previews or Maui's own timer. */
+[data-maui-tip-pending] :is([class*="tooltip-module_popup__"], [role="tooltip"]):not([data-tk-todo-preview], [data-maui-tip-popup]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 /* Maui Tooltip is a flat surface. The edge is a border, not a popup shadow. */
 @media not (forced-colors: active) {
   [class*="tooltip-module_popup__"], [role="tooltip"] {

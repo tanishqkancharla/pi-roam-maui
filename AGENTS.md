@@ -11,3 +11,4 @@ and `node tools/semvariant/cli.mjs check`. Index checks do not test behavior.
 - R0002: Keep attachments recoverable and distinct from the message text.
 - R0003: Keep the installed phone composer aligned with the visible keyboard.
 - R0004: Keep activity changes from moving the conversation.
+- R0005: Let the pointer pause for a second before showing a tooltip.
