@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { BACKGROUND_CONTEXT as ctx, ThingsList, idOf } from '@earendil-works/pi-roam/v1'
+import { makeWorkspace, Things } from '@earendil-works/pi-roam/v1/server'
+import { SessionWorkspace, AgentKind, SessionControl } from '@earendil-works/pi-roam/v1/sessions'
+import type { ModelId } from '@earendil-works/pi-roam/v1/providers'
+import { DESKTOP, PHONE, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from '@earendil-works/pi-roam/v1/testing'
+
+for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
+  test(`Regular activity ${viewport.width} reduced=${reduced}`, async t => {
+    const page = await openPage({
+      plugins: [fileURLToPath(new URL('..', import.meta.url)), TEST_MODEL_PROVIDER],
+      as: owner, viewport, ownServer: 'activity spacing',
+    }, ctx)
+    t.after(() => page.close(ctx))
+    const { browser: b, server } = page
+    const pi = await server.host.root(async root => (await root.get(Things, {})).pi({}, root), ctx)
+    const provider = await testModelProvider(server, { workspace: pi, by: page.as,
+      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.'] }, ctx)
+    const session = await server.host.root(async root => {
+      const things = await root.get(Things, {})
+      const {workspace} = await makeWorkspace(things, SessionWorkspace, {
+        workspace: pi, name: 'Field notes', input: {}, by: { kind: 'person', person: page.as.person },
+      }, root)
+      const list = await root.get(ThingsList, {workspace, kind: AgentKind.name, from: ''})
+      const watch = await list.list.watch(root)
+      const row = watch.value.rows.at(-1)
+      await watch.stop()
+      assert.ok(row)
+      const agent = await root.get(AgentKind.contract, {workspace, thing: idOf(AgentKind, row)!})
+      await agent.setModel!({model: {provider, model: 'faux-1' as ModelId, thinking: 'off'}}, root)
+      return workspace
+    }, ctx)
+    await b.call('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}]})
+    await page.open(`/w/${pi}/${session}?app=pi.coding.app`)
+    const editor = '[data-coding-session] [data-composer-field] [contenteditable=true]'
+    const send = async (text: string) => {
+      await b.type(editor, text)
+      if (viewport.phone) await b.click('[data-composer-send]')
+      else await b.enter()
+    }
+    await send('List the stops.')
+    await b.wait(`document.body.innerText.includes('Stop 60') && !document.querySelector('[data-transcript-working]')`)
+    for (const reading of [false, true]) {
+      // A local send deliberately follows the end. Use an incoming event to
+      // measure what happens while reading, without pressing the send button.
+      await new Promise(resolve => setTimeout(resolve, 550))
+      if (reading) {
+        const {x,y} = await b.evaluate<{x:number,y:number}>(`(()=>{
+          const box = document.querySelector('[data-transcript-scroller]').getBoundingClientRect()
+          return {x:box.left+box.width/2,y:box.top+box.height/2}
+        })()`)
+        await b.call('Input.dispatchMouseEvent', {type:'mouseWheel', x,y,deltaX:0,deltaY:-180})
+        await b.wait(`!!document.querySelector('[data-transcript-to-end][data-shown]')`)
+      }
+      const idle = await b.evaluate<number>(`(()=>{
+        const scroller = document.querySelector('[data-transcript-scroller]')
+        const content = scroller.querySelector('[data-selectable]')
+        window.samples = []
+        const sample = () => {
+          const row = content.lastElementChild
+          if (!row?.querySelector('[data-transcript-working]')) return
+          const line = row.querySelector('[data-transcript-activity]')
+          window.samples.push([row.offsetHeight, getComputedStyle(content,'::after').content,
+            line?.getAttribute('data-value'), line?.offsetHeight, row.querySelector('[data-transcript-answer]') !== null])
+        }
+        window.observer = new MutationObserver(sample)
+        window.observer.observe(content, {childList:true,subtree:true,attributes:true})
+        return parseFloat(getComputedStyle(content,'::after').height)
+      })()`)
+      assert.ok(idle > 0, `missing reserved line: ${idle}`)
+      const anchor = 'document.querySelector("[data-transcript-answer]").getBoundingClientRect().top'
+      const before = await b.evaluate<number>(anchor)
+      await server.host.root(async root => {
+        const control = await root.get(SessionControl, {session})
+        await control.send({text: reading ? 'Plan the walk.' : 'Save the map.',
+          author: {kind:'plugin', plugin:'tk.maui', name:'Field notes'}, requestId:'route-'+reading}, root)
+      }, ctx)
+      await b.wait(`document.body.innerText.includes('${reading ? 'Walk planned.' : 'Map saved.'}') && !document.querySelector('[data-transcript-working]')`)
+      const samples = await b.evaluate<[number, string][]>('window.observer.disconnect(); window.samples')
+      console.log({idle, active: [...new Set(samples.map(s => JSON.stringify(s)))], delta: await b.evaluate<number>(anchor) - before})
+      assert.ok(samples.some(([height, content]) => Math.abs(height - idle) <= 1 && content === 'none'))
+      if (reading) assert.ok(Math.abs(await b.evaluate<number>(anchor) - before) <= 1)
+    }
+    assert.deepEqual(server.errors, [])
+    assert.deepEqual(b.errors, [])
+  })

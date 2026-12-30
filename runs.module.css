@@ -1,3 +1,19 @@
+/* A live trailing run spends the reserved line. Idle space is purely
+   decorative; no dummy ticker or announcement. Completed runs are history.
+   Match Elanor's line height plus the two row insets below. */
+[data-transcript-scroller] > [data-selectable] {
+  --maui-run-line: var(--semantic-dimension-size-large);
+  &:not(:has(> [data-row-key]:last-child [data-transcript-activity][data-active]))::after {
+    content: "";
+    display: block;
+    block-size: calc(var(--maui-run-line) + 4px);
+    pointer-events: none;
+  }
+}
+@media (pointer: fine) {
+  [data-transcript-scroller] > [data-selectable] { --maui-run-line: 30px; }
+}
+
 /* The native transcript adds 8px above and below each 40px ticker. */
 [data-row-key]:has([data-transcript-activity],[data-transcript-step-row]) {
   padding-block: 2px;
@@ -146,6 +162,7 @@
   }
 }
 @media not (forced-colors: active) {
+  [data-chief-activity-label],
   :is([data-transcript-activity], [data-transcript-step-row])[data-active] [data-current]:not([data-semantic=negative]) {
     background-image: linear-gradient(
       90deg,
@@ -173,6 +190,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  [data-chief-activity-label],
   :is([data-transcript-activity], [data-transcript-step-row])[data-active] [data-current] {
     background-image: none !important;
     color: var(--maui-gray11) !important;
