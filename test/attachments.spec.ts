@@ -99,18 +99,20 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
     delete visualViewport.pageTop
     Object.defineProperty(screen,'width',{configurable:true,value:innerWidth})
     Object.defineProperty(screen,'height',{configurable:true,value:874})
+    window.originalHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight')
     Object.defineProperty(window,'innerHeight',{configurable:true,value:478})
     window.dispatchEvent(new Event('resize'))
   }`)
   await b.wait(`Math.abs((${gap}) - 16) < 1`)
-  await b.type(`${field} [contenteditable=true]`, ' and book the early train home.')
+  await b.call('Input.insertText', { text: ' and book the early train home.' })
   const wrapped = await b.evaluate(controls)
   assert.deepEqual(wrapped.slice(0, 4), [6, 6, 6, 6])
   assert.ok(wrapped[4] > 48)
   assert.equal(wrapped[5], 6)
   await b.wait(`Math.abs((${gap}) - 16) < 1`)
   await b.evaluate(`{
-    delete window.innerHeight
+    Object.defineProperty(window, 'innerHeight', window.originalHeight)
+    delete window.originalHeight
     delete screen.height
     delete screen.width
     delete visualViewport.height
