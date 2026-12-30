@@ -67,6 +67,16 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
   await page.open(`/w/${workspace}/${session}?app=pi.coding.app`)
   const field = '[data-main-foot] [data-composer-field]'
   await b.type(`${field} [contenteditable=true]`, 'Check the train times')
+  const controls = `(() => {
+    const root = document.querySelector('${field}')
+    const box = root.getBoundingClientRect()
+    const plus = root.querySelector('[data-composer-attach]').getBoundingClientRect()
+    const send = root.querySelector('[data-composer-send]').getBoundingClientRect()
+    const prompt = root.querySelector('[role=presentation]').getBoundingClientRect()
+    return [plus.left - box.left, box.right - send.right, box.bottom - plus.bottom,
+      box.bottom - send.bottom, box.height, prompt.left - box.left]
+  })()`
+  assert.deepEqual(await b.evaluate(controls), [6, 6, 6, 6, 48, 48])
   // Simulate an overlay keyboard, then the separate document pan caused by focus.
   // The OS owns the first 10px between the web view and its rounded accessory bar.
   await b.evaluate(`{
@@ -84,11 +94,27 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
   await b.wait(`Math.abs((${gap}) - 16) < 1`)
   await b.evaluate(`{
     delete visualViewport.pageTop
+    Object.defineProperty(screen,'width',{configurable:true,value:innerWidth})
+    Object.defineProperty(screen,'height',{configurable:true,value:874})
+    Object.defineProperty(window,'innerHeight',{configurable:true,value:478})
+    window.dispatchEvent(new Event('resize'))
+  }`)
+  await b.wait(`Math.abs((${gap}) - 16) < 1`)
+  await b.type(`${field} [contenteditable=true]`, ' and book the early train home.')
+  const wrapped = await b.evaluate(controls)
+  assert.deepEqual(wrapped.slice(0, 4), [6, 6, 6, 6])
+  assert.ok(wrapped[4] > 48)
+  assert.equal(wrapped[5], 6)
+  await b.wait(`Math.abs((${gap}) - 16) < 1`)
+  await b.evaluate(`{
+    delete window.innerHeight
+    delete screen.height
+    delete screen.width
     delete visualViewport.height
     visualViewport.dispatchEvent(new Event('resize'))
   }`)
   await b.wait(`Math.abs(innerHeight - document.querySelector('[data-main-foot]').getBoundingClientRect().bottom) < 1`)
-  assert.equal(await b.evaluate(`document.querySelector('${field} [contenteditable=true]').innerText.trim()`), 'Check the train times')
+  assert.equal(await b.evaluate(`document.querySelector('${field} [contenteditable=true]').innerText.trim()`), 'Check the train times and book the early train home.')
   assert.deepEqual(b.errors, [])
   assert.deepEqual(server.errors, [])
 })

@@ -164,7 +164,13 @@ export function watchPwa(): () => void {
     // (iOS Safari overlay keyboard). On Android with interactive-widget=resizes-content,
     // innerHeight already shrinks with the keyboard so this stays a no-op.
     const diff = window.innerHeight - vv.height;
-    if (diff > KEYBOARD_THRESHOLD_PX) {
+    // A Home Screen app can shrink both viewports together. On an installed
+    // phone the screen still spans the keyboard; do not retain the closed
+    // dock's home-indicator padding when innerHeight already excludes it.
+    const resizedPhone = iosApp && window.innerWidth < 768 &&
+      Math.abs(screen.width - window.innerWidth) < 2 &&
+      screen.height - vv.height > KEYBOARD_THRESHOLD_PX;
+    if (diff > KEYBOARD_THRESHOLD_PX || resizedPhone) {
       const root = document.documentElement;
       root.dataset.tkMauiVvKb = "";
       root.style.setProperty("--tk-maui-vvh", `${Math.round(vv.height)}px`);

@@ -158,6 +158,8 @@
   :root[data-tk-maui-vv-kb] [data-frame]:has([data-main-foot]) {
     /* Elanor's viewport minimum otherwise wins over the visual viewport. */
     min-block-size: 0;
+    /* Hosted frames can also reserve the home indicator above the dock. */
+    --safe-area-inset-bottom: 0px;
   }
   /* The rounded iPhone accessory bar starts 10px below the web viewport.
      Leave the rest of the side gutter in the app, only while editing. */
@@ -208,14 +210,28 @@
       gap: 2px;
       padding: 5px;
       border-radius: 24px;
-      /* Let intrinsic line width move the controls as one unit. No measuring
-         or swapping editors as a draft wraps, shrinks or is restored. */
+      /* Keep the original attach button and file input. Reserve its slot in
+         the controls for line breaking but pin the button at bottom left. */
+      position: relative;
+      container-type: inline-size;
       & > :has([data-composer-attach]) {
         flex: none;
         margin-inline-start: auto;
+        position: static;
         gap: 6px;
+        padding-inline-start: calc(var(--maui-composer-button) + 6px);
       }
-      & [data-composer-attach] { margin: 0; }
+      & [data-composer-attach] {
+        position: absolute;
+        bottom: 5px;
+        left: 5px;
+        margin: 0;
+      }
+      /* When the controls wrap, the editor fills the entire content box
+         (100cqi = 100% of the editor). Only a short line needs the inset. */
+      &:has([data-composer-attach]) > [role="presentation"] {
+        translate: clamp(0px, 100cqi - 100%, var(--maui-composer-button) + 6px) 0;
+      }
       & > [role="presentation"] {
         max-block-size: max(3lh, calc(var(--tk-maui-vvh, 100dvh) / 3));
         flex: 1 1 max-content;
