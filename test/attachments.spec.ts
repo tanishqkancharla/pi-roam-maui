@@ -26,6 +26,9 @@ test('removing a draft image preserves the caption', async t => {
   await b.click('[data-coding-item-of="session"] a')
   const editor = '[data-coding-session] [data-composer-field] [contenteditable=true]'
   await b.type(editor, 'Keep this caption')
+  const shadow = await b.evaluate(`getComputedStyle(document.querySelector('[data-composer-field]')).boxShadow`)
+  assert.equal(shadow.match(/inset/g)?.length, 1)
+  assert.match(shadow, /0px 0px 0px 1px/)
   await b.evaluate(`(async () => {
     const target = document.querySelector('${editor}')
     const transfer = new DataTransfer()
