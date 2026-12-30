@@ -159,6 +159,11 @@
     /* Elanor's viewport minimum otherwise wins over the visual viewport. */
     min-block-size: 0;
   }
+  /* The rounded iPhone accessory bar starts 10px below the web viewport.
+     Leave the rest of the side gutter in the app, only while editing. */
+  :root[data-tk-maui-ios-kb] [data-coding-app="phone"] [data-main-foot] > [data-composer]:has([data-message]:focus) {
+    padding-block-end: max(0px, calc(var(--maui-dock-gap) - 10px));
+  }
   /* A chat mounted with the keyboard already open has no taller baseline
      for the transcript's data-keyboard-up detector. The visual viewport
      already excludes the home indicator; don't reserve it or the footer. */

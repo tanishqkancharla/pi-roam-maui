@@ -135,12 +135,15 @@ export function watchPwa(): () => void {
   // --- 2. iOS Safari visualViewport keyboard containment ---
   const coarseMedia = window.matchMedia("(pointer: coarse)");
   const vv = window.visualViewport;
+  // iOS exposes this flag in Home Screen web apps, not ordinary Safari tabs.
+  const iosApp = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   let raf = 0;
 
   function clearKeyboardViewport() {
     const root = document.documentElement;
     if (root.hasAttribute("data-tk-maui-vv-kb")) {
       delete root.dataset.tkMauiVvKb;
+      delete root.dataset.tkMauiIosKb;
       root.style.removeProperty("--tk-maui-vvh");
       root.style.removeProperty("--tk-maui-vvt");
     }
@@ -165,7 +168,11 @@ export function watchPwa(): () => void {
       const root = document.documentElement;
       root.dataset.tkMauiVvKb = "";
       root.style.setProperty("--tk-maui-vvh", `${Math.round(vv.height)}px`);
-      root.style.setProperty("--tk-maui-vvt", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      // Focus can pan the document *after* resizing the viewport. The frame
+      // is in page coordinates; offsetTop alone omits that document scroll.
+      if (iosApp) root.dataset.tkMauiIosKb = "";
+      const top = iosApp ? vv.pageTop : vv.offsetTop;
+      root.style.setProperty("--tk-maui-vvt", `${Math.max(0, Math.round(top))}px`);
     } else {
       clearKeyboardViewport();
     }
@@ -177,6 +184,7 @@ export function watchPwa(): () => void {
 
   if (vv) {
     scheduleKeyboardUpdate();
+    if (iosApp) window.addEventListener("scroll", scheduleKeyboardUpdate, { signal });
     window.addEventListener("pageshow", scheduleKeyboardUpdate, { signal });
     window.addEventListener("resize", scheduleKeyboardUpdate, { signal });
     vv.addEventListener("resize", scheduleKeyboardUpdate, { signal });

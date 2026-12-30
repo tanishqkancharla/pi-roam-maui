@@ -45,3 +45,50 @@ test('removing a draft image preserves the caption', async t => {
   assert.deepEqual(b.errors, [])
   assert.deepEqual(server.errors, [])
 })
+
+test('installed iPhone chat follows page pan above the keyboard accessory bar', async t => {
+  const page = await openPage({
+    plugins: [fileURLToPath(new URL('..', import.meta.url))],
+    as: owner, viewport: { width: 402, height: 874, phone: true }, ownServer: 'phone draft',
+  }, ctx)
+  t.after(() => page.close(ctx))
+  const { browser: b, server } = page
+  const { workspace, session } = await server.host.root(async root => {
+    const things = await root.get(Things, {})
+    const workspace = await things.pi({}, root)
+    const session = await makeWorkspace(things, SessionWorkspace, {
+      workspace, name: 'Travel', input: {}, by: { kind: 'person', person: page.as.person },
+    }, root)
+    return { workspace, session: session.workspace }
+  }, ctx)
+  await b.call('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(navigator,'standalone',{value:true})`,
+  })
+  await page.open(`/w/${workspace}/${session}?app=pi.coding.app`)
+  const field = '[data-main-foot] [data-composer-field]'
+  await b.type(`${field} [contenteditable=true]`, 'Check the train times')
+  // Simulate an overlay keyboard, then the separate document pan caused by focus.
+  // The OS owns the first 10px between the web view and its rounded accessory bar.
+  await b.evaluate(`{
+    document.documentElement.style.setProperty('--safe-area-inset-bottom','34px')
+    Object.defineProperty(visualViewport,'height',{configurable:true,value:478})
+    visualViewport.dispatchEvent(new Event('resize'))
+  }`)
+  const gap = `visualViewport.pageTop + visualViewport.height + 10 -
+    (document.querySelector('${field}').getBoundingClientRect().bottom + scrollY)`
+  await b.wait(`Math.abs((${gap}) - 16) < 1`)
+  await b.evaluate(`{
+    Object.defineProperty(visualViewport,'pageTop',{configurable:true,value:34})
+    window.dispatchEvent(new Event('scroll'))
+  }`)
+  await b.wait(`Math.abs((${gap}) - 16) < 1`)
+  await b.evaluate(`{
+    delete visualViewport.pageTop
+    delete visualViewport.height
+    visualViewport.dispatchEvent(new Event('resize'))
+  }`)
+  await b.wait(`Math.abs(innerHeight - document.querySelector('[data-main-foot]').getBoundingClientRect().bottom) < 1`)
+  assert.equal(await b.evaluate(`document.querySelector('${field} [contenteditable=true]').innerText.trim()`), 'Check the train times')
+  assert.deepEqual(b.errors, [])
+  assert.deepEqual(server.errors, [])
+})

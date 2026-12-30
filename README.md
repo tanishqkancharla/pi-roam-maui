@@ -71,3 +71,7 @@ Installed phone layout in WebKit (simulated keyboard viewport). Messages and the
 Plugin authors can add `data-maui-dock-action` to an Elanor chip inside the transcript dock to share the built-in action sizing, icon spacing, and interaction states. This example shows a decision from the optional Coordinator plugin with fictional data.
 
 <img src="screenshots/phone-decision.png" width="390" alt="Phone decision with a dock toggle, two web links, and wrapping reply choices">
+
+Installed iPhone layout during simulated keyboard pan. The crop ends at the web viewport; the native accessory bar is outside it.
+
+<img src="screenshots/phone-keyboard.png" width="402" alt="Wrapped draft above the simulated iPhone keyboard boundary">
