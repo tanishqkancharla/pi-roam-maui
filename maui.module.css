@@ -433,14 +433,23 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   }
 }
 
-/* Maui Table: flush outer cells, horizontal rules only. Keep the native
+/* Maui Table (150f87c, Table.tsx): flush outer cells, horizontal rules only. Keep the native
    scroll container, column alignment and code/link colors. */
 @media not (forced-colors: active) {
-  [data-transcript-markdown] table {
+  /* Keep the flush cells inside the rounded message, with the inset
+     scrolling away at either end instead of clipping the outer text. */
+  [data-chief-table] [role="region"] {
+    box-sizing: border-box;
+    padding-inline: var(--maui-message-inset, 13px);
+    & > table { min-width: 100%; }
+  }
+  [data-transcript-markdown] table,
+  [data-chief-table] [role="region"] > table {
     --table-x: 9px;
     --table-y: 6px;
     border-collapse: collapse;
     border-spacing: 0;
+    font: 400 var(--maui-font-size-sm)/var(--maui-line-height-sm) var(--maui-sans);
     color: var(--maui-gray12);
     &, & :is(thead,tbody,tr,th,td) {
       background: transparent;
@@ -450,11 +459,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
     & :is(th,td) {
       padding: var(--table-y) var(--table-x);
       vertical-align: middle;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
       color: inherit;
       &:first-child { padding-inline-start: 0; }
       &:last-child { padding-inline-end: 0; }
     }
     & th {
+      white-space: nowrap;
       font: 500 var(--maui-xs)/var(--maui-xs-line) var(--maui-sans);
       font-variant-numeric: tabular-nums;
       color: var(--maui-gray11);
@@ -465,7 +477,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   }
 }
 @media (pointer: coarse) {
-  [data-transcript-markdown] table { --table-x: 12px; --table-y: 8px; }
+  [data-transcript-markdown] table,
+  [data-chief-table] [role="region"] > table { --table-x: 12px; --table-y: 8px; }
 }
 
 /* Equal margins on both sides of Markdown dividers (using the smaller flow gap). */
