@@ -28,6 +28,23 @@ import "./activity.module.css";
 import { watchActivity } from "./activity.ts";
 import "./mobile-pwa.module.css";
 
+// Elanor keeps mousedown from blurring the field and restores its saved
+// selection on programmatic focus. Use the original press target (including
+// a tap's compatibility mouse event), not the common ancestor after a drag.
+function focusComposer(event: MouseEvent) {
+  const target = event.target;
+  if (event.button !== 0 || event.defaultPrevented || !(target instanceof Element)) return;
+  const field = target.closest("[data-composer-field]");
+  if (!field || field.matches("[data-disabled],[data-readonly],[data-read-only],[inert]")) return;
+  if (target.closest(
+    "button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=menuitem]," +
+    "[role=scrollbar],[data-maui-photo],[inert]"
+  )) return;
+  const prompt = field.querySelector<HTMLElement>("[role=textbox][contenteditable=true]");
+  if (!prompt || prompt === document.activeElement || prompt.matches("[aria-disabled=true],[aria-readonly=true]")) return;
+  prompt.focus({ preventScroll: true });
+}
+
 function installIcons() {
   const root = document.documentElement.style;
   for (const [icon, url] of Object.entries(masks)) root.setProperty(`--tk-maui-${icon}`, `url("${url}")`);
@@ -45,6 +62,7 @@ export default defineFacet((host, self) => {
   thoughtPreview(self);
   contribute(host, maui.id("glyphs"), (self) => {
     self.onLive(async (ctx) => {
+      document.addEventListener("mousedown", focusComposer, true);
       const stopPwa = watchPwa();
       const stopDockEnd = watchDockEnd();
       const stopSessions = watchSessionMotion();
@@ -52,7 +70,7 @@ export default defineFacet((host, self) => {
       const stopTooltips = watchTooltips();
       const stopActivity = watchActivity();
       const remove = installIcons(); const stopQueue = watchQueue(); const stopThinking = watchThinking(); const stopGroups = groupRuns(); const stopSend = watchSendMotion(); const stopToast = watchCopyLinkToast();
-      try { await untilAborted(ctx); } finally { stopPwa(); stopDockEnd(); stopTooltips(); stopActivity(); stopLinks(); stopSessions(); stopToast(); stopSend(); stopGroups(); stopThinking(); stopQueue(); remove(); }
+      try { await untilAborted(ctx); } finally { document.removeEventListener("mousedown", focusComposer, true); stopPwa(); stopDockEnd(); stopTooltips(); stopActivity(); stopLinks(); stopSessions(); stopToast(); stopSend(); stopGroups(); stopThinking(); stopQueue(); remove(); }
     });
   });
   contribute(host, maui.id("fonts"), (self) => {
