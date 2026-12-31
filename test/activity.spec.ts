@@ -17,7 +17,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     const { browser: b, server } = page
     const pi = await server.host.root(async root => (await root.get(Things, {})).pi({}, root), ctx)
     const provider = await testModelProvider(server, { workspace: pi, by: page.as,
-      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.', ...Array.from({length:36}, (_,i)=>`Checkpoint ${i}. Walk on past the old oak and follow the blue trail.`)] }, ctx)
+      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Trail update. '+ 'Follow the bend. '.repeat(45)+'Bridge ahead.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.', ...Array.from({length:36}, (_,i)=>`Checkpoint ${i}. Walk on past the old oak and follow the blue trail.`)] }, ctx)
     const session = await server.host.root(async root => {
       const things = await root.get(Things, {})
       const {workspace} = await makeWorkspace(things, SessionWorkspace, {
@@ -102,6 +102,18 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await pause(350)
       const frames = await b.evaluate<number[][]>('cancelAnimationFrame(frame);trace')
       console.log('upward', JSON.stringify(frames.filter((v,i)=>!i || v[1]!==frames[i-1][1])))
+      await bottom()
+      await b.evaluate(`window.trace=[]; tick(); true`)
+      const incoming = server.host.root(async root => {
+        const control = await root.get(SessionControl, {session})
+        await control.send({text:'Check the trail.', author:{kind:'plugin',plugin:'tk.maui',name:'Field notes'}, requestId:'trail'},root)
+      },ctx)
+      for (let i=0;i<20;i++) {await wheel(-4); await pause(42)}
+      await incoming
+      await b.wait(`document.body.innerText.includes('Bridge ahead.') && !document.querySelector('[data-transcript-working]')`)
+      await pause(400)
+      const stream = await b.evaluate<number[][]>('cancelAnimationFrame(frame);trace')
+      console.log('stream',JSON.stringify(stream.filter((v,i)=>!i || v[0]!==stream[i-1][0])))
       const results = []
       for (const gap of [19,20,21]) {
         await bottom(); await wheel(-gap); await pause(400)
@@ -130,6 +142,9 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
         },ctx)
         await b.wait(`document.body.innerText.includes('Checkpoint ${i}.') && !document.querySelector('[data-transcript-working]')`)
       }
+      await page.open(`/w/${pi}/${session}?app=pi.coding.app`)
+      await b.wait(`document.body.innerText.includes("Checkpoint 35.")`)
+      await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
       await pause(600)
       await b.evaluate(`window.deltas=[];window.prev=null;window.track=()=>{
         const bounds=view.getBoundingClientRect()
