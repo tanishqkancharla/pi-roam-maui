@@ -31,6 +31,15 @@ test('removing a draft image preserves the caption', async t => {
   const shadow = await b.evaluate(`${fieldStyle}.boxShadow`)
   assert.equal(shadow.match(/inset/g)?.length, 1)
   assert.match(shadow, /0px 0px 0px 1px/)
+  const edge = await b.evaluate(`(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--maui-outline)'
+    document.querySelector('[data-composer-field]').append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })()`)
+  assert.ok(shadow.includes(edge + ' 0px 0px 0px 1px inset'), 'full Maui secondary border color')
   await b.evaluate(`(async () => {
     const target = document.querySelector('${editor}')
     const transfer = new DataTransfer()
