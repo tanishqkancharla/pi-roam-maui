@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as ctx, ThingsList, idOf } from '@earendil-works/pi-
 import { makeWorkspace, Things } from '@earendil-works/pi-roam/v1/server'
 import { SessionWorkspace, AgentKind, SessionControl } from '@earendil-works/pi-roam/v1/sessions'
 import type { ModelId } from '@earendil-works/pi-roam/v1/providers'
-import { DESKTOP, PHONE, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from '@earendil-works/pi-roam/v1/testing'
+import { DESKTOP, PHONE, callAnswer, openPage, owner, TEST_MODEL_PROVIDER, testModelProvider } from '@earendil-works/pi-roam/v1/testing'
 
 for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
   test(`Regular activity ${viewport.width} reduced=${reduced}`, async t => {
@@ -17,7 +17,11 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     const { browser: b, server } = page
     const pi = await server.host.root(async root => (await root.get(Things, {})).pi({}, root), ctx)
     const provider = await testModelProvider(server, { workspace: pi, by: page.as,
-      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Trail update. '+ 'Follow the bend. '.repeat(45)+'Bridge ahead.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.', ...Array.from({length:36}, (_,i)=>`Checkpoint ${i}. Walk on past the old oak and follow the blue trail.`)] }, ctx)
+      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Trail update. '+ 'Follow the bend. '.repeat(45)+'Bridge ahead.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.', ...Array.from({length:36}, (_,i)=>[
+        ...(i%6===5 ? [callAnswer('pi__sessions__session__config', {})] : []),
+        `Checkpoint ${i}. Walk on past the old oak and follow the blue trail.` +
+        (i%6===5 ? '\n\n```text\n'+'Bridge • '.repeat(40)+'\n```' : '\n\nCross the stream.'.repeat(i%3))
+      ]).flat()] }, ctx)
     const session = await server.host.root(async root => {
       const things = await root.get(Things, {})
       const {workspace} = await makeWorkspace(things, SessionWorkspace, {
@@ -104,11 +108,13 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       console.log('upward', JSON.stringify(frames.filter((v,i)=>!i || v[1]!==frames[i-1][1])))
       await bottom()
       await b.evaluate(`window.trace=[]; tick(); true`)
+      await wheel(-4)
+      await b.wait("measure()[0]===4")
       const incoming = server.host.root(async root => {
         const control = await root.get(SessionControl, {session})
         await control.send({text:'Check the trail.', author:{kind:'plugin',plugin:'tk.maui',name:'Field notes'}, requestId:'trail'},root)
       },ctx)
-      for (let i=0;i<20;i++) {await wheel(-4); await pause(42)}
+      for (let i=1;i<20;i++) {await wheel(-4); await pause(42)}
       await incoming
       await b.wait(`document.body.innerText.includes('Bridge ahead.') && !document.querySelector('[data-transcript-working]')`)
       await pause(400)
@@ -148,24 +154,30 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await b.wait(`document.body.innerText.includes("Checkpoint 35.")`)
       await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
       await pause(600)
-      await b.evaluate(`window.deltas=[];window.prev=null;window.track=()=>{
+      console.log('mixed',await b.evaluate(`[
+        view.querySelectorAll('button[data-transcript-activity]').length,
+        [...view.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+10 && ['auto','scroll'].includes(getComputedStyle(el).overflowX)).map(el=>el.tagName)
+      ]`))
+      await b.evaluate(`window.deltas=[];window.prev=null;window.stalls=[];window.track=(t)=>{
+        if(prev) stalls.push(t-prev.t)
         const bounds=view.getBoundingClientRect()
         const rows=[...view.querySelectorAll('[data-row-key]')]
         const mid=rows.find(r=>r.getBoundingClientRect().bottom>bounds.top+bounds.height/2)
         const dy=prev?.row?.isConnected ? prev.row.getBoundingClientRect().top-prev.y : null
         if (dy || !prev || prev.h!==view.scrollHeight) deltas.push([dy,view.scrollTop,view.scrollHeight,rows.length])
-        prev={row:mid,y:mid?.getBoundingClientRect().top,h:view.scrollHeight}
+        prev={t,row:mid,y:mid?.getBoundingClientRect().top,h:view.scrollHeight}
         window.frame=requestAnimationFrame(track)
-      }; track(); true`)
-      for(let i=0;i<18;i++){await wheel(-320);await pause(45)}
+      }; requestAnimationFrame(track); true`)
+      await pause(100)
+      for(let i=0;i<26;i++){await wheel(-320);await pause(45)}
       await pause(500)
       const path = await b.evaluate<number[][]>('cancelAnimationFrame(frame);deltas')
-      console.log('history',JSON.stringify(path))
+      console.log('history',JSON.stringify(path),await b.evaluate('Math.max(...stalls)'))
       await b.screenshot('../scroll-evidence/reading.png')
       const shot = async (i:number) => b.screenshot('../scroll-frames/'+String(i).padStart(3,'0')+'.png')
       for (let i=0; i<40; i++) {
         if (i<18) await wheel(-65)
-        if (i===24) await b.click('[data-transcript-to-end][data-shown] button')
+        if (i===24) await b.click(await b.evaluate<boolean>('!!document.querySelector("[data-maui-to-end]")') ? '[data-maui-to-end]' : '[data-transcript-to-end][data-shown] button')
         await pause(38)
         await shot(i)
       }
@@ -174,9 +186,11 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await pause(650)
       await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
       const first = await b.evaluate<number>('view.scrollTop')
+      const edge = await b.evaluate<number>('view.querySelectorAll("[data-row-key]")[4].getBoundingClientRect().top')
+      await b.evaluate('window.item=view.querySelectorAll("[data-row-key]")[4];true')
       await wheel(-first)
       await pause(550)
-      console.log('fling',first,await b.evaluate('[view.scrollTop,view.scrollHeight,view.querySelectorAll("[data-row-key]").length]'))
+      console.log('fling',first,edge,await b.evaluate('[item.getBoundingClientRect().top,view.scrollTop,view.scrollHeight,view.querySelectorAll("[data-row-key]").length]'))
       assert.ok(path.some(v=>v[3]>path[0][3]))
       assert.ok(path.every(v=>v[0]>=-2 && v[0]<=322))
       assert.ok(frames.every((f,i)=>!i || f[1]>=frames[i-1][1]-1))
