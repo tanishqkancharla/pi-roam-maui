@@ -185,6 +185,35 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await b.wait(`document.body.innerText.includes("Checkpoint 35.")`)
       await pause(650)
       await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
+      const target = await b.evaluate<{x:number,y:number}|null>(`(()=>{
+        const bounds=view.getBoundingClientRect()
+        for(const el of view.querySelectorAll('*')) {
+          const r=el.getBoundingClientRect()
+          if(r.top>bounds.top && r.bottom<bounds.bottom && el.scrollWidth>el.clientWidth+10 && ['auto','scroll'].includes(getComputedStyle(el).overflowX)) return {x:r.left+20,y:r.top+r.height/2}
+        }
+        return null
+      })()`)
+      if (target) {
+        const start=await b.evaluate<number>('view.scrollTop')
+        await b.call('Input.dispatchMouseEvent',{type:'mouseWheel',...target,deltaX:0,deltaY:-120})
+        await pause(500)
+        console.log('nested',start-await b.evaluate<number>('view.scrollTop'))
+      }
+      const button = await b.evaluate<{x:number,y:number}|null>(`(()=>{
+        const bounds=view.getBoundingClientRect()
+        for(const el of view.querySelectorAll('button[data-transcript-activity]')) {
+          const r=el.getBoundingClientRect()
+          if(r.top>bounds.top && r.bottom<bounds.bottom) {window.line=el;return {x:r.left+20,y:r.top+r.height/2}}
+        }
+        return null
+      })()`)
+      if(button){
+        const pos=await b.evaluate<number>('line.getBoundingClientRect().top')
+        await b.call('Input.dispatchMouseEvent',{type:'mousePressed',...button,button:'left',clickCount:1})
+        await b.call('Input.dispatchMouseEvent',{type:'mouseReleased',...button,button:'left',clickCount:1})
+        await pause(700)
+        console.log('expanded',pos,await b.evaluate('[line.getBoundingClientRect().top,line.getAttribute("aria-expanded"),!!document.querySelector("[data-transcript-steps]")]'))
+      }
       const first = await b.evaluate<number>('view.scrollTop')
       const edge = await b.evaluate<number>('view.querySelectorAll("[data-row-key]")[4].getBoundingClientRect().top')
       await b.evaluate('window.item=view.querySelectorAll("[data-row-key]")[4];true')
