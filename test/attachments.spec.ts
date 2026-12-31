@@ -117,6 +117,8 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
     return [plus.left - box.left, box.right - send.right, box.bottom - plus.bottom,
       box.bottom - send.bottom, box.height, prompt.left - box.left]
   })()`
+  // The touch press briefly scales the field. Measure after it settles.
+  await b.wait(`(${controls})[4] === 48`)
   assert.deepEqual(await b.evaluate(controls), [6, 6, 6, 6, 48, 48])
   // Simulate an overlay keyboard, then the separate document pan caused by focus.
   // The OS owns the first 10px between the web view and its rounded accessory bar.
