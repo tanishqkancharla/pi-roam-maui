@@ -17,7 +17,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     const { browser: b, server } = page
     const pi = await server.host.root(async root => (await root.get(Things, {})).pi({}, root), ctx)
     const provider = await testModelProvider(server, { workspace: pi, by: page.as,
-      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.'] }, ctx)
+      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.', ...Array.from({length:36}, (_,i)=>`Checkpoint ${i}. Walk on past the old oak and follow the blue trail.`)] }, ctx)
     const session = await server.host.root(async root => {
       const things = await root.get(Things, {})
       const {workspace} = await makeWorkspace(things, SessionWorkspace, {
@@ -122,6 +122,30 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await pause(550)
       const after = await measure()
       console.log('local send',before,after)
+      await bottom()
+      for (let i=0; i<36; i++) {
+        await server.host.root(async root => {
+          const control = await root.get(SessionControl, {session})
+          await control.send({text: 'Continue '+i, author:{kind:'plugin',plugin:'tk.maui',name:'Field notes'},requestId:'walk-'+i},root)
+        },ctx)
+        await b.wait(`document.body.innerText.includes('Checkpoint ${i}.') && !document.querySelector('[data-transcript-working]')`)
+      }
+      await pause(600)
+      await b.evaluate(`window.deltas=[];window.prev=null;window.track=()=>{
+        const bounds=view.getBoundingClientRect()
+        const rows=[...view.querySelectorAll('[data-row-key]')]
+        const mid=rows.find(r=>r.getBoundingClientRect().bottom>bounds.top+bounds.height/2)
+        const dy=prev?.row?.isConnected ? prev.row.getBoundingClientRect().top-prev.y : null
+        if (dy || !prev || prev.h!==view.scrollHeight) deltas.push([dy,view.scrollTop,view.scrollHeight,rows.length])
+        prev={row:mid,y:mid?.getBoundingClientRect().top,h:view.scrollHeight}
+        window.frame=requestAnimationFrame(track)
+      }; track(); true`)
+      for(let i=0;i<18;i++){await wheel(-320);await pause(45)}
+      await pause(500)
+      const path = await b.evaluate<number[][]>('cancelAnimationFrame(frame);deltas')
+      console.log('history',JSON.stringify(path))
+      assert.ok(path.some(v=>v[3]>path[0][3]))
+      assert.ok(path.every(v=>v[0]>=-2 && v[0]<=322))
       assert.ok(frames.every((f,i)=>!i || f[1]>=frames[i-1][1]-1))
       assert.ok(Math.abs(frames.at(-1)![1]-frames[0][1]-32)<=1)
       assert.deepEqual(results,[true,true,true])
