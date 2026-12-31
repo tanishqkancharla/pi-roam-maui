@@ -13,17 +13,13 @@ async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], ed
   await b.evaluate(`document.querySelector('${editor}').blur()`)
   // Separate the two taps and let the viewport settle after keyboard dismissal.
   if (phone) await new Promise(resolve => setTimeout(resolve, 450))
-  const { x, y } = await b.evaluate<{x:number, y:number}>(`(() => {
+  const { x, y } = await b.evaluate<{ x: number, y: number }>(`(() => {
     const input = document.querySelector('${editor}')
     const box = input.closest('[data-composer-field]').getBoundingClientRect()
     return { x: Math.round(box.left + box.width / 2), y: Math.floor(box.bottom - 1) }
   })()`)
   assert.equal(await b.evaluate(focused), false)
   assert.equal(await b.evaluate(`!!document.elementFromPoint(${x},${y})?.closest('[data-composer-field]')`), true)
-  await b.evaluate(`{
-    window.hits = []
-    for(const type of ['touchstart','touchend','pointerdown','mousedown','click','focusin','focusout']) document.addEventListener(type,e=>window.hits.push([type,e.target.outerHTML.slice(0,120)]),{capture:true,once:true})
-  }`)
   if (phone) {
     await b.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     await b.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -31,11 +27,7 @@ async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], ed
     for (const type of ['mousePressed', 'mouseReleased'])
       await b.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
   }
-  for (let i = 0; i < 25; i++) {
-    if (await b.evaluate(focused)) return
-    await new Promise(resolve => setTimeout(resolve, 40))
-  }
-  assert.fail(await b.evaluate(`JSON.stringify({hits:window.hits,x:${x}, y:${y}, target:document.elementFromPoint(${x},${y})?.outerHTML.slice(0,120), active:document.activeElement.tagName})`))
+  await b.wait(focused)
 }
 
 test('removing a draft image preserves the caption', async t => {
