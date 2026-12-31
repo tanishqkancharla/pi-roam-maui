@@ -47,10 +47,10 @@ export function watchNearEnd(signal: AbortSignal) {
     for (const {target} of entries) {
       const mark = marks.get(target);
       const view = target.parentElement;
-      if (!mark || !view || view.scrollHeight === mark.height) continue;
+      if (mark && view?.isConnected && view.scrollHeight === mark.height) continue;
       observer.unobserve(target);
       marks.delete(target);
-      if (performance.now() - mark.time < 180 || view.scrollHeight < mark.height ||
+      if (!mark || !view?.isConnected || performance.now() - mark.time < 180 || view.scrollHeight < mark.height ||
           view.scrollTop !== mark.top || !view.clientHeight || view.matches('[data-restoring],[data-scroll-wanted],:active')) continue;
       view.parentElement?.querySelector<HTMLButtonElement>('[data-transcript-to-end][data-shown] button')?.click();
     }

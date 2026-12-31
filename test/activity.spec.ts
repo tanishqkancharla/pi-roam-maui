@@ -47,8 +47,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     await send('List the stops.')
     await b.wait(`document.body.innerText.includes('Stop 60') && !document.querySelector('[data-transcript-working]')`)
     for (const reading of [false, true]) {
-      // Use an incoming event to
-      // measure what happens while reading, without pressing the send button.
+      // Exercise incoming activity independently of a local send.
       await new Promise(resolve => setTimeout(resolve, 550))
       if (reading) {
         const {x,y} = await b.evaluate<{x:number,y:number}>(`(()=>{
@@ -110,6 +109,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await b.evaluate(`window.trace=[]; tick(); true`)
       await wheel(-4)
       await b.wait("measure()[0]===4")
+      // Start the response only after the reader has begun moving.
       const incoming = server.host.root(async root => {
         const control = await root.get(SessionControl, {session})
         await control.send({text:'Check the trail.', author:{kind:'plugin',plugin:'tk.maui',name:'Field notes'}, requestId:'trail'},root)
@@ -154,10 +154,8 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await b.wait(`document.body.innerText.includes("Checkpoint 35.")`)
       await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
       await pause(600)
-      console.log('mixed',await b.evaluate(`[
-        view.querySelectorAll('button[data-transcript-activity]').length,
-        [...view.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+10 && ['auto','scroll'].includes(getComputedStyle(el).overflowX)).map(el=>el.tagName)
-      ]`))
+      // Track the same visible row across each pair of frames. A prepend
+      // changes scrollTop by a page without moving that row on the screen.
       await b.evaluate(`window.deltas=[];window.prev=null;window.stalls=[];window.track=(t)=>{
         if(prev) stalls.push(t-prev.t)
         const bounds=view.getBoundingClientRect()
@@ -173,66 +171,11 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       await pause(500)
       const path = await b.evaluate<number[][]>('cancelAnimationFrame(frame);deltas')
       console.log('history',JSON.stringify(path),await b.evaluate('Math.max(...stalls)'))
-      await b.screenshot('../scroll-evidence/reading.png')
-      const shot = async (i:number) => b.screenshot('../scroll-frames/'+String(i).padStart(3,'0')+'.png')
-      for (let i=0; i<40; i++) {
-        if (i<18) await wheel(-65)
-        if (i===24) await b.click(await b.evaluate<boolean>('!!document.querySelector("[data-maui-to-end]")') ? '[data-maui-to-end]' : '[data-transcript-to-end][data-shown] button')
-        await pause(38)
-        await shot(i)
-      }
-      await page.open(`/w/${pi}/${session}?app=pi.coding.app`)
-      await b.wait(`document.body.innerText.includes("Checkpoint 35.")`)
-      await pause(650)
-      await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
-      const target = await b.evaluate<{x:number,y:number}|null>(`(()=>{
-        const bounds=view.getBoundingClientRect()
-        for(const el of view.querySelectorAll('*')) {
-          const r=el.getBoundingClientRect()
-          if(r.top>bounds.top && r.bottom<bounds.bottom && el.scrollWidth>el.clientWidth+10 && ['auto','scroll'].includes(getComputedStyle(el).overflowX)) return {x:r.left+20,y:r.top+r.height/2}
-        }
-        return null
-      })()`)
-      if (target) {
-        const start=await b.evaluate<number>('view.scrollTop')
-        await b.call('Input.dispatchMouseEvent',{type:'mouseWheel',...target,deltaX:0,deltaY:-120})
-        await pause(500)
-        console.log('nested',start-await b.evaluate<number>('view.scrollTop'))
-      }
-      const button = await b.evaluate<{x:number,y:number}|null>(`(()=>{
-        const bounds=view.getBoundingClientRect()
-        for(const el of view.querySelectorAll('button[data-transcript-activity]')) {
-          const r=el.getBoundingClientRect()
-          if(r.top>bounds.top && r.bottom<bounds.bottom) {window.line=el;return {x:r.left+20,y:r.top+r.height/2}}
-        }
-        return null
-      })()`)
-      if(button){
-        const pos=await b.evaluate<number>('line.getBoundingClientRect().top')
-        await b.call('Input.dispatchMouseEvent',{type:'mousePressed',...button,button:'left',clickCount:1})
-        await b.call('Input.dispatchMouseEvent',{type:'mouseReleased',...button,button:'left',clickCount:1})
-        await pause(700)
-        console.log('expanded',pos,await b.evaluate('[line.getBoundingClientRect().top,line.getAttribute("aria-expanded"),!!document.querySelector("[data-transcript-steps]")]'))
-      }
-      const other = await server.host.root(async root => {
-        const things = await root.get(Things,{})
-        return (await makeWorkspace(things,SessionWorkspace,{workspace:pi,name:'Trail maps',input:{},by:{kind:'person',person:page.as.person}},root)).workspace
-      },ctx)
-      await page.open(`/w/${pi}/${other}?app=pi.coding.app`)
-      await b.wait(`!!document.querySelector('[data-composer-field]')`)
-      await page.open(`/w/${pi}/${session}?app=pi.coding.app`)
-      await b.wait(`document.body.innerText.includes('Checkpoint 35.')`)
-      await pause(650)
-      await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
-      console.log('switch',await b.evaluate('view.scrollHeight-view.clientHeight-view.scrollTop'))
-      const first = await b.evaluate<number>('view.scrollTop')
-      const edge = await b.evaluate<number>('view.querySelectorAll("[data-row-key]")[4].getBoundingClientRect().top')
-      await b.evaluate('window.item=view.querySelectorAll("[data-row-key]")[4];true')
-      await wheel(-first)
-      await pause(550)
-      console.log('fling',first,edge,await b.evaluate('[item.getBoundingClientRect().top,view.scrollTop,view.scrollHeight,view.querySelectorAll("[data-row-key]").length]'))
       assert.ok(path.some(v=>v[3]>path[0][3]))
-      assert.ok(path.every(v=>v[0]>=-2 && v[0]<=322))
+      // A busy frame may consume two wheel events. Check total travel as
+      // well as reversals instead of assuming one frame per event.
+      assert.ok(path.every(v => v[0] >= -2))
+      assert.ok(Math.abs(path.reduce((sum,v) => sum + v[0], 0) - 26*320) <= 3)
       assert.ok(frames.every((f,i)=>!i || f[1]>=frames[i-1][1]-1))
       assert.ok(Math.abs(frames.at(-1)![1]-frames[0][1]-32)<=1)
       assert.deepEqual(results,[true,true,true])
