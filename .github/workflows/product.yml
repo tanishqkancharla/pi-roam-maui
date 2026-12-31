@@ -13,11 +13,49 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: 26.15.1
+      - name: Verify the exact scroll-only revision, not a merge with the composer change
+        run: |
+          git checkout --detach 7443c7f07058f29d497108159f7f1cd1552998fe
+          git rev-parse HEAD
       - run: node tools/semvariant/cli.mjs check
       # Keep the host outside the plugin root, as it is in a Pi installation.
       - run: npm install --prefix .. --no-save --no-audit --no-fund @earendil-works/pi-roam@1.12.0
       - run: google-chrome --version
       - run: node --import @earendil-works/pi-roam/v1/testing/register --test --test-force-exit --test-timeout=120000 test/*.spec.ts
+      - name: Record the tool split in the same disposable fixture
+        run: |
+          python3 - <<'PY'
+          p='test/activity.spec.ts'
+          s=open(p).read().replace('      const pos = await', """      let filming = true
+                const capture = async () => {
+                  for (let i=0; filming || i<32; i++) {
+                    await b.screenshot('../scroll-frames/'+String(i).padStart(3,'0')+'.png')
+                    await pause(40)
+                  }
+                }
+                const clip = capture()
+                await pause(850)
+                const pos = await""").replace("      console.log('expanded',pos,expanded)","""      await b.screenshot('../scroll-evidence/reading.png')
+                filming = false
+                await clip
+                console.log('expanded',pos,expanded)""")
+          open(p,'w').write(s)
+          PY
+          node --import @earendil-works/pi-roam/v1/testing/register --test --test-force-exit --test-timeout=120000 --test-name-pattern='^Regular activity 1280 reduced=false$' test/activity.spec.ts
+      - name: Encode synthetic transcript frames
+        if: always()
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; fi
+          ffmpeg -loglevel error -framerate 12 -i ../scroll-frames/%03d.png -pix_fmt yuv420p -movflags +faststart ../scroll-evidence/scroll.mp4
+          ffprobe -v error -show_entries stream=width,height,duration,nb_frames ../scroll-evidence/scroll.mp4
+          mv ../scroll-evidence "$RUNNER_TEMP/scroll-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-regular-scroll
+          path: ${{ runner.temp }}/scroll-evidence/
+          retention-days: 7
