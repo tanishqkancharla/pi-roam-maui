@@ -134,6 +134,24 @@ function Tray({ where }: ComposerButtonProps) {
     (root.closest("[data-attach-drop]") ?? root).addEventListener("drop", capture, opts);
     return () => controller.abort();
   }, [where.workspace]);
+  useLayoutEffect(() => {
+    if (!field) return;
+    // InputGroup already prevents blur on mousedown. Use that same event
+    // (also emitted for a tap, not a swipe), before a drag can change target.
+    const focusPadding = (event: MouseEvent) => {
+      const target = event.target;
+      if (event.button !== 0 || event.defaultPrevented || !(target instanceof Element)) return;
+      if (target.closest(
+        'button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=menuitem],' +
+        '[data-orientation],[data-maui-photo],[inert],[data-disabled],[data-readonly],[data-read-only]'
+      )) return;
+      const prompt = field.querySelector('[role=textbox][contenteditable=true]');
+      if (!prompt || prompt === document.activeElement || prompt.matches('[aria-disabled=true],[aria-readonly=true]')) return;
+      actions.focus({ at: "caret" });
+    };
+    field.addEventListener("mousedown", focusPadding);
+    return () => field.removeEventListener("mousedown", focusPadding);
+  }, [actions, field]);
   function remove(id: string) {
     let start = 0;
     const value = actions.getValue();

@@ -6,6 +6,27 @@ import { makeWorkspace, Things } from '@earendil-works/pi-roam/v1/server'
 import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions'
 import { DESKTOP, openPage, owner } from '@earendil-works/pi-roam/v1/testing'
 
+// Use browser hit testing: tapping the edge should not require hitting text.
+async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], editor: string, phone: boolean) {
+  await b.wait(`!!document.querySelector('${editor}')`)
+  const focused = `document.activeElement === document.querySelector('${editor}')`
+  const { x, y } = await b.evaluate(`(() => {
+    const input = document.querySelector('${editor}')
+    input.blur()
+    const box = input.closest('[data-composer-field]').getBoundingClientRect()
+    return { x: Math.round(box.left + box.width / 2), y: Math.floor(box.bottom - 1) }
+  })()`)
+  assert.equal(await b.evaluate(focused), false)
+  if (phone) {
+    await b.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await b.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } else {
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await b.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  }
+  await b.wait(focused)
+}
+
 test('removing a draft image preserves the caption', async t => {
   const page = await openPage({
     plugins: [fileURLToPath(new URL('..', import.meta.url))],
@@ -25,7 +46,12 @@ test('removing a draft image preserves the caption', async t => {
   assert.deepEqual(server.errors, [])
   await b.click('[data-coding-item-of="session"] a')
   const editor = '[data-coding-session] [data-composer-field] [contenteditable=true]'
-  await b.type(editor, 'Keep this caption')
+  await pressBlank(b, editor, false)
+  await b.call('Input.insertText', { text: 'Keep this caption' })
+  await b.evaluate(`getSelection().modify('extend','backward','word')`)
+  await b.wait(`getSelection().toString() === 'caption'`)
+  await pressBlank(b, editor, false)
+  assert.equal(await b.evaluate(`getSelection().toString()`), 'caption')
   const fieldStyle = `getComputedStyle(document.querySelector('[data-composer-field]'))`
   assert.equal(await b.evaluate(`${fieldStyle}.borderWidth`), '0px', 'no rim outside the inset hairline')
   const shadow = await b.evaluate(`${fieldStyle}.boxShadow`)
@@ -80,7 +106,8 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
   })
   await page.open(`/w/${workspace}/${session}?app=pi.coding.app`)
   const field = '[data-main-foot] [data-composer-field]'
-  await b.type(`${field} [contenteditable=true]`, 'Check the train times')
+  await pressBlank(b, `${field} [contenteditable=true]`, true)
+  await b.call('Input.insertText', { text: 'Check the train times' })
   const controls = `(() => {
     const root = document.querySelector('${field}')
     const box = root.getBoundingClientRect()
@@ -130,6 +157,7 @@ test('installed iPhone chat follows page pan above the keyboard accessory bar', 
     visualViewport.dispatchEvent(new Event('resize'))
   }`)
   await b.wait(`Math.abs(innerHeight - document.querySelector('[data-main-foot]').getBoundingClientRect().bottom) < 1`)
+  await pressBlank(b, `${field} [contenteditable=true]`, true)
   assert.equal(await b.evaluate(`document.querySelector('${field} [contenteditable=true]').innerText.trim()`), 'Check the train times and book the early train home.')
   assert.deepEqual(b.errors, [])
   assert.deepEqual(server.errors, [])
