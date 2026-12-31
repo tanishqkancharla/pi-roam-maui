@@ -208,7 +208,8 @@
       flex-flow: row wrap;
       align-items: flex-end;
       gap: 2px;
-      padding: 5px;
+      --maui-phone-inset: calc(6px - var(--composer-border, 1px));
+      padding: var(--maui-phone-inset);
       border-radius: 24px;
       /* Keep the original attach button and file input. Reserve its slot in
          the controls for line breaking but pin the button at bottom left. */
@@ -223,8 +224,8 @@
       }
       & [data-composer-attach] {
         position: absolute;
-        bottom: 5px;
-        left: 5px;
+        bottom: var(--maui-phone-inset);
+        left: var(--maui-phone-inset);
         margin: 0;
       }
       /* When the controls wrap, the editor fills the entire content box

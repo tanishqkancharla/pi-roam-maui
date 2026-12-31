@@ -113,7 +113,9 @@
   [data-coding-rail] { --semantic-color-background-fill-ghost-neutral-active: var(--maui-gray3); }
   [data-coding-rail-actions] button { font-size: var(--maui-font-size-sm); font-weight: 500; }
   [data-coding-item] time { color: var(--maui-gray11); font-size: var(--maui-xs); font-variant-numeric: tabular-nums; }
-  [data-composer-field] { border-color: transparent; }
+  /* Inset shadows start at the padding edge. Fold the native border into
+     padding so the hairline meets the elevation, even on dense displays. */
+  [data-composer-field] { --composer-border: 0px; }
   [data-composer-field] [data-icon-button]:is([data-composer-attach],[data-composer-send],[data-composer-stop]) {
     inline-size: var(--maui-composer-button);
     block-size: var(--maui-composer-button);
