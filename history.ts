@@ -73,3 +73,37 @@ export function watchNearEnd(signal: AbortSignal) {
     if (rows && marks.delete(rows)) observer.unobserve(rows);
   }, options);
 }
+
+// Opening Steps can reparent the pane. Chromium keeps the row nodes but
+// resets the connected scroller to zero. Keep the clicked line in place
+// only on that first split, never during a subsequent reader gesture.
+export function watchSteps(signal: AbortSignal) {
+  const options = {capture: true, passive: true, signal};
+  let pending: ResizeObserver | undefined;
+  let timer: number | undefined;
+  function stop() {
+    pending?.disconnect();
+    pending = undefined;
+    clearTimeout(timer);
+  }
+  signal.addEventListener('abort', stop, {once:true});
+  for (const type of ['wheel','pointerdown','keydown','touchstart']) document.addEventListener(type, stop, options);
+  document.addEventListener('click', event => {
+    stop();
+    const line = event.target instanceof Element ? event.target.closest<HTMLElement>('button[data-transcript-activity][aria-expanded="false"]') : null;
+    const view = line?.closest<HTMLElement>('[data-coding-session] [data-transcript-scroller]');
+    if (!line || !view || view.scrollTop <= 1 || view.scrollHeight - view.clientHeight - view.scrollTop <= 20) return;
+    const width = view.clientWidth;
+    const y = line.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    pending = new ResizeObserver(() => {
+      if (view.clientWidth === width) return;
+      stop();
+      if (!line.isConnected || !view.contains(line) || !view.clientWidth || view.clientWidth >= width ||
+          view.scrollTop !== 0 || view.matches('[data-restoring],[data-scroll-wanted]') ||
+          line.getAttribute('aria-expanded') !== 'true') return;
+      view.scrollTop = line.getBoundingClientRect().top - view.getBoundingClientRect().top - y;
+    });
+    pending.observe(view);
+    timer = window.setTimeout(stop, 500);
+  }, options);
+}

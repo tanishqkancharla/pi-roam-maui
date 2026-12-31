@@ -183,11 +183,12 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
         }
         return null
       })()`)
+      assert.ok(target)
       if (target) {
         const start=await b.evaluate<number>(`window.anchor=document.elementFromPoint(${target.x},${target.y});anchor.getBoundingClientRect().top`)
         await b.call('Input.dispatchMouseEvent',{type:'mouseWheel',...target,deltaX:0,deltaY:-120})
         await pause(500)
-        console.log('nested',await b.evaluate<number>('anchor.getBoundingClientRect().top')-start)
+        assert.ok(Math.abs(await b.evaluate<number>('anchor.getBoundingClientRect().top')-start-120)<=1)
       }
       const button = await b.evaluate<{x:number,y:number}|null>(`(()=>{
         const bounds=view.getBoundingClientRect()
@@ -197,17 +198,15 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
         }
         return null
       })()`)
-      if(button){
-        const pos=await b.evaluate<number>(`window.log=[]; window.sample=()=>{const r=view.getBoundingClientRect();const v=[view.isConnected,r.left,r.width,r.height,view.scrollTop,view.scrollHeight,line.getBoundingClientRect().top,view.checkVisibility(),!!document.querySelector('[data-transcript-steps]')];if(String(log.at(-1))!==String(v))log.push(v);window.raf=requestAnimationFrame(sample)};sample();line.getBoundingClientRect().top`)
-        await b.call('Input.dispatchMouseEvent',{type:'mousePressed',...button,button:'left',clickCount:1})
-        await b.call('Input.dispatchMouseEvent',{type:'mouseReleased',...button,button:'left',clickCount:1})
-        await pause(700)
-        console.log('expanded trace',await b.evaluate('cancelAnimationFrame(raf);JSON.stringify(log)'))
-        await b.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
-        await b.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
-        await pause(700)
-        console.log('expanded return',pos,await b.evaluate('[line.getBoundingClientRect().top,line.getAttribute("aria-expanded"),!!document.querySelector("[data-transcript-steps]")]'))
-      }
+      assert.ok(button)
+      const pos = await b.evaluate<number>('line.getBoundingClientRect().top')
+      await b.call('Input.dispatchMouseEvent',{type:'mousePressed',...button,button:'left',clickCount:1})
+      await b.call('Input.dispatchMouseEvent',{type:'mouseReleased',...button,button:'left',clickCount:1})
+      await b.wait(`!!document.querySelector('[data-transcript-steps]') && line.getAttribute('aria-expanded')==='true'`)
+      await pause(500)
+      const expanded = await b.evaluate<number>('line.getBoundingClientRect().top')
+      console.log('expanded',pos,expanded)
+      assert.ok(Math.abs(expanded-pos)<=1)
       assert.ok(path.some(v=>v[3]>path[0][3]))
       // A busy frame may consume two wheel events. Check total travel as
       // well as reversals instead of assuming one frame per event.

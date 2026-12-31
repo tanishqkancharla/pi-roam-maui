@@ -1,4 +1,4 @@
-import { watchHistory, watchNearEnd } from "./history.ts";
+import { watchHistory, watchNearEnd, watchSteps } from "./history.ts";
 
 // Group only consecutive settled activity summaries. Keep Pi's original buttons
 // mounted so every run still opens its own Steps view, with the correct target.
@@ -132,6 +132,7 @@ function watchTail(signal: AbortSignal) {
 export function groupRuns() {
   const lifetime = new AbortController();
   watchNearEnd(lifetime.signal);
+  watchSteps(lifetime.signal);
   const historyChange = watchHistory(lifetime.signal);
   const tailChange = watchTail(lifetime.signal);
   // A second batch can arrive before the first roll settles. Elanor then
