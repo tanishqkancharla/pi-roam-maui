@@ -21,3 +21,15 @@ jobs:
       - run: npm install --prefix .. --no-save --no-audit --no-fund @earendil-works/pi-roam@1.12.0
       - run: google-chrome --version
       - run: node --import @earendil-works/pi-roam/v1/testing/register --test --test-force-exit --test-timeout=120000 test/*.spec.ts
+      - name: Encode synthetic transcript frames
+        if: always()
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -framerate 12 -i ../scroll-frames/%03d.png -pix_fmt yuv420p -movflags +faststart ../scroll-evidence/scroll.mp4
+          ffprobe -v error -show_entries stream=width,height,duration,nb_frames ../scroll-evidence/scroll.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-regular-scroll
+          path: ../scroll-evidence/
+          retention-days: 7
