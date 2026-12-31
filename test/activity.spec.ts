@@ -214,6 +214,17 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
         await pause(700)
         console.log('expanded',pos,await b.evaluate('[line.getBoundingClientRect().top,line.getAttribute("aria-expanded"),!!document.querySelector("[data-transcript-steps]")]'))
       }
+      const other = await server.host.root(async root => {
+        const things = await root.get(Things,{})
+        return (await makeWorkspace(things,SessionWorkspace,{workspace:pi,name:'Trail maps',input:{},by:{kind:'person',person:page.as.person}},root)).workspace
+      },ctx)
+      await page.open(`/w/${pi}/${other}?app=pi.coding.app`)
+      await b.wait(`!!document.querySelector('[data-composer-field]')`)
+      await page.open(`/w/${pi}/${session}?app=pi.coding.app`)
+      await b.wait(`document.body.innerText.includes('Checkpoint 35.')`)
+      await pause(650)
+      await b.evaluate(`window.view=document.querySelector("[data-transcript-scroller]");true`)
+      console.log('switch',await b.evaluate('view.scrollHeight-view.clientHeight-view.scrollTop'))
       const first = await b.evaluate<number>('view.scrollTop')
       const edge = await b.evaluate<number>('view.querySelectorAll("[data-row-key]")[4].getBoundingClientRect().top')
       await b.evaluate('window.item=view.querySelectorAll("[data-row-key]")[4];true')
