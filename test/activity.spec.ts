@@ -17,7 +17,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     const { browser: b, server } = page
     const pi = await server.host.root(async root => (await root.get(Things, {})).pi({}, root), ctx)
     const provider = await testModelProvider(server, { workspace: pi, by: page.as,
-      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.'] }, ctx)
+      script: [Array.from({length: 60}, (_, i) => `Stop ${i + 1}: A quiet place by the lake.`).join('\n\n'), 'Map saved.', 'Walk planned.', 'Marker 19.', 'Marker 20.', 'Marker 21.', 'Finished.'] }, ctx)
     const session = await server.host.root(async root => {
       const things = await root.get(Things, {})
       const {workspace} = await makeWorkspace(things, SessionWorkspace, {
@@ -82,6 +82,50 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
       console.log({idle, active: [...new Set(samples.map(s => JSON.stringify(s)))], delta: await b.evaluate<number>(anchor) - before})
       assert.ok(samples.some(([height, content]) => Math.abs(height - idle) <= 1 && content === 'none'))
       if (reading) assert.ok(Math.abs(await b.evaluate<number>(anchor) - before) <= 1)
+    }
+    if (!viewport.phone && !reduced) {
+      const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+      const {x,y} = await b.evaluate<{x:number,y:number}>(`(()=>{
+        const box = document.querySelector('[data-transcript-scroller]').getBoundingClientRect()
+        return {x:box.left+box.width/2,y:box.top+box.height/2}
+      })()`)
+      const wheel = (deltaY:number) => b.call('Input.dispatchMouseEvent', {type:'mouseWheel', x,y,deltaX:0,deltaY})
+      await b.evaluate(`window.view = document.querySelector('[data-transcript-scroller]');
+        window.measure = () => [view.scrollHeight-view.clientHeight-view.scrollTop,
+          document.querySelector('[data-transcript-answer]').getBoundingClientRect().top,
+          !!document.querySelector('[data-transcript-to-end][data-shown]')]; true`)
+      const measure = () => b.evaluate<[number,number,boolean]>('measure()')
+      const bottom = async () => { await wheel(3000); await b.wait('measure()[0] <= 1'); await pause(400) }
+      await bottom()
+      await b.evaluate(`window.trace=[]; window.tick=()=>{trace.push(measure());window.frame=requestAnimationFrame(tick)}; tick();true`)
+      for (let i=0; i<8; i++) { await wheel(-4); await pause(40) }
+      await pause(350)
+      const frames = await b.evaluate<number[][]>('cancelAnimationFrame(frame);trace')
+      console.log('upward', JSON.stringify(frames.filter((v,i)=>!i || v[1]!==frames[i-1][1])))
+      const results = []
+      for (const gap of [19,20,21]) {
+        await bottom(); await wheel(-gap); await pause(400)
+        const before = await measure()
+        await server.host.root(async root => {
+          const control = await root.get(SessionControl, {session})
+          await control.send({text: 'Add marker '+gap, author: {kind:'plugin', plugin:'tk.maui', name:'Field notes'}, requestId:'marker-'+gap}, root)
+        }, ctx)
+        await b.wait(`document.body.innerText.includes('Marker ${gap}.') && !document.querySelector('[data-transcript-working]')`)
+        await pause(450)
+        const after = await measure()
+        console.log('incoming', gap, before, after)
+        results.push(before[0] === gap && (gap<=20 ? after[0]<=1 : after[2] && Math.abs(after[1]-before[1])<=1))
+      }
+      const before = await measure()
+      await send('Finish the walk.')
+      await b.wait(`document.body.innerText.includes('Finished.') && !document.querySelector('[data-transcript-working]')`)
+      await pause(550)
+      const after = await measure()
+      console.log('local send',before,after)
+      assert.ok(frames.every((f,i)=>!i || f[1]>=frames[i-1][1]-1))
+      assert.ok(Math.abs(frames.at(-1)![1]-frames[0][1]-32)<=1)
+      assert.deepEqual(results,[true,true,true])
+      assert.ok(after[2] && Math.abs(before[1]-after[1])<=1)
     }
     assert.deepEqual(server.errors, [])
     assert.deepEqual(b.errors, [])
