@@ -43,7 +43,7 @@ for (const viewport of [DESKTOP, PHONE]) for (const reduced of [false, true])
     await send('List the stops.')
     await b.wait(`document.body.innerText.includes('Stop 60') && !document.querySelector('[data-transcript-working]')`)
     for (const reading of [false, true]) {
-      // A local send deliberately follows the end. Use an incoming event to
+      // Use an incoming event to
       // measure what happens while reading, without pressing the send button.
       await new Promise(resolve => setTimeout(resolve, 550))
       if (reading) {

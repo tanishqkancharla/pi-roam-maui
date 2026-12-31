@@ -38,26 +38,10 @@ function listFor(field: HTMLElement) {
 	return null;
 }
 
-// PlainList owns sticky scrolling. When detached, let its end button take
-// back ownership. Inverting its intentional glide would cancel it visually.
+// A send is not a request to jump away from the current reading position.
 function atEnd(scroller: HTMLElement) {
 	const end = scroller.hasAttribute("data-reversed") ? 0 : scroller.scrollHeight - scroller.clientHeight;
 	return end - scroller.scrollTop <= 1;
-}
-
-function followEnd(scroller: HTMLElement, reduced: boolean) {
-	if (atEnd(scroller)) return false;
-	const button = scroller.parentElement?.querySelector<HTMLButtonElement>("[data-transcript-to-end][data-shown] button");
-	if (!button) {
-		scroller.scrollTo({ top: scroller.hasAttribute("data-reversed") ? 0 : scroller.scrollHeight, behavior: "instant" });
-	} else {
-		const token = "--semantic-transition-movement-scroll-duration";
-		const saved = scroller.style.getPropertyValue(token);
-		if (reduced) scroller.style.setProperty(token, "0ms");
-		button.click();
-		if (reduced) scroller.style.setProperty(token, saved);
-	}
-	return true;
 }
 
 // Follow actual rows, not the list's top: prepending history moves that
@@ -296,9 +280,8 @@ export function watchSendMotion(): () => void {
 		if (!list || !editor || hasOpenComposerPopup(field) || !findEnabledSend(field)) return;
 		const { rows, scroller } = list;
 		const reduced = prefersReducedMotion();
-		const detached = followEnd(scroller, reduced);
-		if (reduced) return;
-		const motion = detached ? undefined : historyFor(rows);
+		if (reduced || !atEnd(scroller)) return;
+		const motion = historyFor(rows);
 		motion?.capture();
 		const controller = new AbortController();
 		const { signal } = controller;
