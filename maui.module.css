@@ -442,6 +442,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
     box-sizing: border-box;
     padding-inline: var(--maui-message-inset, 13px);
     & > table { min-width: 100%; }
+
+    /* Match the side inset at the cap line and baseline. Replace only the
+       outer cell padding: each line already contributes half its leading. */
+    & > table thead tr:first-child > th {
+      padding-block-start: calc(var(--maui-message-inset, 13px) - (1lh - 1cap) / 2);
+    }
+    & > table tbody tr:last-child > td {
+      padding-block-end: calc(var(--maui-message-inset, 13px) - (1lh - 1cap) / 2);
+    }
   }
   [data-transcript-markdown] table,
   [data-chief-table] [role="region"] > table {
