@@ -34,10 +34,17 @@ for (const phone of [true,false]) test('edge '+phone, async t => {
   const out=process.env.OUT
   for(const d of [1,2]) {
     await b.call('Emulation.setDeviceMetricsOverride',{width:phone?402:1280,height:phone?874:900,mobile:phone,deviceScaleFactor:d})
+    if(d===2){
+      await page.open(`/w/${workspace}/${session}?app=pi.coding.app`)
+      await b.wait(`document.querySelector('${editor}') && devicePixelRatio===2`)
+      await b.evaluate('document.fonts.ready.then(()=>true)')
+      await pause(450)
+    }
     for(const mode of ['light','dark'])for(const focus of [false,true]){
       const key=[phone?'phone':'desk',d,mode,+focus].join('-')
       await b.evaluate(`{document.documentElement.dataset.colorScheme='${mode}'; document.querySelector('${editor}').${focus?'focus':'blur'}()}`)
       await pause(350)
+      await b.call('Page.captureScreenshot',{format:'png'})
       let baseline
       for(const old of [true,false]){
         const m=await b.evaluate(`(()=>{
@@ -59,7 +66,14 @@ for (const phone of [true,false]) test('edge '+phone, async t => {
     }
   }
   if(phone){
-    await b.evaluate(`document.documentElement.dataset.colorScheme='light'`)
+    await b.evaluate(`document.documentElement.dataset.colorScheme='dark'`)
+    await b.type(editor,'Check the departure times and book the early train home.')
+    await b.evaluate(`document.activeElement.blur()`)
+    await pause(500)
+    const {y,height}=await b.evaluate(`document.querySelector('${field}').getBoundingClientRect().toJSON()`)
+    const {data}=await b.call('Page.captureScreenshot',{format:'png',clip:{x:0,y:y-5,width:402,height:height+11,scale:1}})
+    writeFileSync(`${out}/phone-composer.png`,Buffer.from(data,'base64'))
+    await b.evaluate(`{document.querySelector('${editor}').focus();document.execCommand('selectAll');document.execCommand('delete');document.documentElement.dataset.colorScheme='light'}`)
     await pause(350)
     for(let i=0;i<24;i++){
       if(i>=4 && i<19)await b.call('Input.insertText',{text:'Check the train times'.slice((i-4)*2,(i-3)*2)||''})
