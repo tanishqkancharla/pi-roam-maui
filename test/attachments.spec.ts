@@ -10,13 +10,16 @@ import { DESKTOP, openPage, owner } from '@earendil-works/pi-roam/v1/testing'
 async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], editor: string, phone: boolean) {
   await b.wait(`!!document.querySelector('${editor}')`)
   const focused = `document.activeElement === document.querySelector('${editor}')`
-  const { x, y } = await b.evaluate(`(() => {
+  await b.evaluate(`document.querySelector('${editor}').blur()`)
+  // Separate the two taps and let the viewport settle after keyboard dismissal.
+  if (phone) await new Promise(resolve => setTimeout(resolve, 450))
+  const { x, y } = await b.evaluate<{x:number, y:number}>(`(() => {
     const input = document.querySelector('${editor}')
-    input.blur()
     const box = input.closest('[data-composer-field]').getBoundingClientRect()
     return { x: Math.round(box.left + box.width / 2), y: Math.floor(box.bottom - 1) }
   })()`)
   assert.equal(await b.evaluate(focused), false)
+  assert.equal(await b.evaluate(`!!document.elementFromPoint(${x},${y})?.closest('[data-composer-field]')`), true)
   if (phone) {
     await b.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     await b.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
