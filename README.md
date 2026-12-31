@@ -37,6 +37,15 @@ Or in Pi Roam: **Settings → Plugins → Add plugin** → `git:github.com/tanis
 
 ## Details
 
+### Aligning labels above rounded containers
+
+A label flush with the outer edge can look too far left because the corner curves away. Start with an [optical offset](https://x.com/JustinPerea/status/2138699731001831802) of the corner radius divided by π (roughly one third), then check by eye.
+
+- If the container must stay on the grid, inset the label.
+- If the label must line up with other text, keep it in place and outset the container into the gutter instead.
+
+For a 16 px radius, move the label 5 px right or extend the container 5 px left, not both. Mirror the directions for right-aligned labels.
+
 ### Sidebar & Icons
 
 | Light | Dark |
