@@ -20,6 +20,10 @@ async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], ed
   })()`)
   assert.equal(await b.evaluate(focused), false)
   assert.equal(await b.evaluate(`!!document.elementFromPoint(${x},${y})?.closest('[data-composer-field]')`), true)
+  await b.evaluate(`{
+    window.hits = []
+    for(const type of ['touchstart','touchend','pointerdown','mousedown','click','focusin','focusout']) document.addEventListener(type,e=>window.hits.push([type,e.target.outerHTML.slice(0,120)]),{capture:true,once:true})
+  }`)
   if (phone) {
     await b.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     await b.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -27,7 +31,11 @@ async function pressBlank(b: Awaited<ReturnType<typeof openPage>>['browser'], ed
     for (const type of ['mousePressed', 'mouseReleased'])
       await b.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
   }
-  await b.wait(focused)
+  for (let i = 0; i < 25; i++) {
+    if (await b.evaluate(focused)) return
+    await new Promise(resolve => setTimeout(resolve, 40))
+  }
+  assert.fail(await b.evaluate(`JSON.stringify({hits:window.hits,x:${x}, y:${y}, target:document.elementFromPoint(${x},${y})?.outerHTML.slice(0,120), active:document.activeElement.tagName})`))
 }
 
 test('removing a draft image preserves the caption', async t => {

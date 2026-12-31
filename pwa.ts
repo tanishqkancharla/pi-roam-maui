@@ -32,7 +32,7 @@ const FLING_VELOCITY_PX_MS = 0.35;
 const VELOCITY_WINDOW_MS = 100;
 
 const OWN_DRAG =
-  'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"]';
+  '[data-composer-field], input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"]';
 const COMPACT_INTERACTIVE =
   'button, a, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"]';
 
